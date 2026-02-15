@@ -1,0 +1,6 @@
+{
+    "Version": "1.1",
+    "DownloadUrl": "http://richmondaddo-001-site1.smarterasp.net/vincoconstruction/apk/com.companyname.vincomobileapp.apk",
+    "ReleaseNotes": "Initial release with transaction tracking, bank statement view, and SQLite persistence.",
+    "MandatoryUpdate": false
+}

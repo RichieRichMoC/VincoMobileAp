@@ -1,0 +1,308 @@
+﻿@page "/"
+@using VincoMobileApp.Models
+@using VincoMobileApp.Services
+@inject TransactionService TransactionService
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject ISyncService SyncService
+@inject UpdateService UpdateService
+
+<PageTitle>Transaction Records</PageTitle>
+
+<div class="transaction-container">
+    <div class="header-section text-center">
+        <h3>📊 Transaction Records</h3>
+      
+    </div>
+
+    <!-- Summary Dashboard at Top -->
+    <div class="summary-dashboard mb-4">
+        <div class="summary-card">
+            <span class="summary-label">Total Expenses</span>
+            <span class="summary-value debit">@totalDebit.ToString("N2")</span>
+        </div>
+        <div class="summary-card">
+            <span class="summary-label">Money Received</span>
+            <span class="summary-value credit">@totalCredit.ToString("N2")</span>
+        </div>
+        <div class="summary-card highlight">
+            <span class="summary-label">Current Balance</span>
+            <span class="summary-value balance">@currentBalance.ToString("N2")</span>
+        </div>
+    </div>
+
+    <div class="action-bar flex-wrap gap-2">
+        <button class="btn btn-danger" @onclick='() => NavigationManager.NavigateTo("debit/create")' disabled="@(currentBalance <= 0)">
+            ➕ Expenses
+        </button>
+        <button class="btn btn-success" @onclick='() => NavigationManager.NavigateTo("credit/create")'>
+            ➕ Revenue
+        </button>
+    
+        <button class="btn btn-info" @onclick="LoadTransactions">
+            🔄 Refresh
+        </button> 
+        <button class="btn btn-warning" @onclick="TruncateTransactions">
+            🗑️ Truncate
+        </button> 
+        <button class="btn btn-primary" @onclick="SyncData" disabled="@isSyncing">
+            @(isSyncing ? "⏳ Syncing..." : "🔄 Sync Now")
+        </button>
+      
+    </div>
+
+    <br />
+
+    <div class="search-section">
+        <input type="text" class="form-control search-box" @bind="searchTerm" @bind:event="oninput" @onkeyup="SearchTransactions" placeholder="🔍 Search transactions..." />
+    </div>
+    <br />
+    @if (isLoading)
+    {
+        <div class="loading">Loading transactions...</div>
+    }
+    else if (transactions == null || !transactions.Any())
+    {
+        <div class="empty-state">
+            <p>No transactions found. Click "Add New Transaction" to get started.</p>
+        </div>
+    }
+    else
+    {
+           
+        <div class="table-container">
+            <table class="transaction-table table-striped">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Project</th>
+                        <th>Description</th>
+                        <th>Particulars</th>
+                        <th class="amount">Expenses</th>
+                        <th class="amount">Money Received</th>
+                        <th class="amount">Balance</th>
+                        <th class="text-center">Sync</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var transaction in pagedTransactions)
+                    {
+                        <tr>
+                            <td>@transaction.TransactionDate.ToString("dd/MM/yyyy")</td>
+                            <td><strong>@transaction.Name_of_Project</strong></td>
+                            <td>@transaction.Description</td>
+                            <td>@(transaction.Particulars ?? "-")</td>
+                            <td class="amount debit">@(transaction.AmountDebit?.ToString("N2") ?? "-")</td>
+                            <td class="amount credit">@(transaction.AmountCredit?.ToString("N2") ?? "-")</td>
+                            <td class="amount balance">@transaction.Balance.ToString("N2")</td>
+                            <td class="text-center">
+                                @if (transaction.Status == "Synced")
+                                {
+                                    <span title="Synced to Remote DB" style="cursor: help;">✅</span>
+                                }
+                                else
+                                {
+                                    <span title="Pending Synchronization" style="cursor: help;">⏳</span>
+                                }
+                            </td>
+                             <td class="actions">
+                                 <button class="btn-icon btn-edit" @onclick="() => EditTransaction(transaction)" title="Edit">✏️</button>
+                                 <button class="btn-icon btn-delete" @onclick='() => NavigationManager.NavigateTo($"transaction/delete/{transaction.Id}")' title="Delete">🗑️</button>
+                             </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="pagination-container">
+            <button class="btn-pagination" @onclick="PreviousPage" disabled="@(!HasPreviousPage)">
+                ⬅️ Previous
+            </button>
+            <span class="page-info">
+                Page @currentPage of @totalPages
+            </span>
+            <button class="btn-pagination" @onclick="NextPage" disabled="@(!HasNextPage)">
+                Next ➡️
+            </button>
+        </div>
+    
+    }
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success">@successMessage</div>
+    }
+
+
+
+    <div class="footer-info mt-4 text-center">
+        <small class="text-muted">App Version: @currentVersion</small>
+    </div>
+    </div>
+
+@code {
+    private List<Transaction> transactions = new();
+    private bool isLoading = true;
+    private bool isSyncing = false;
+    private string errorMessage = "";
+    private string successMessage = "";
+    private string searchTerm = "";
+    private string currentVersion = AppInfo.Current.VersionString;
+
+    private decimal totalDebit => transactions.Sum(t => t.AmountDebit ?? 0);
+    private decimal totalCredit => transactions.Sum(t => t.AmountCredit ?? 0);
+    private decimal currentBalance => totalCredit - totalDebit ;
+
+    // Pagination
+    private int currentPage = 1;
+    private int pageSize = 20;
+
+    private int totalPages => (int)Math.Ceiling((double)transactions.Count / pageSize);
+    private bool HasNextPage => currentPage < totalPages;
+    private bool HasPreviousPage => currentPage > 1;
+
+    private IEnumerable<Transaction> pagedTransactions => transactions
+        .Skip((currentPage - 1) * pageSize)
+        .Take(pageSize);
+
+    private void NextPage()
+    {
+        if (HasNextPage) currentPage++;
+    }
+
+    private void PreviousPage()
+    {
+        if (HasPreviousPage) currentPage--;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await TransactionService.InitializeDatabaseAsync();
+        await LoadTransactions();
+    }
+
+    private async Task LoadTransactions()
+    {
+        isLoading = true;
+        errorMessage = "";
+        successMessage = "";
+        
+        try
+        {
+            var allTransactions = await TransactionService.GetAllTransactionsAsync();
+            transactions = allTransactions.OrderByDescending(t => t.TransactionDate).ThenByDescending(t => t.Id).ToList();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading transactions: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void EditTransaction(Transaction transaction)
+    {
+        if (transaction.AmountDebit > 0)
+        {
+            NavigationManager.NavigateTo($"debit/edit/{transaction.Id}");
+        }
+        else
+        {
+            NavigationManager.NavigateTo($"credit/edit/{transaction.Id}");
+        }
+    }
+
+    private async Task SearchTransactions()
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            await LoadTransactions();
+        }
+        else
+        {
+            try
+            {
+                var searchResult = await TransactionService.SearchTransactionsAsync(searchTerm);
+                transactions = searchResult.OrderByDescending(t => t.TransactionDate).ThenByDescending(t => t.Id).ToList();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Error searching transactions: {ex.Message}";
+            }
+        }
+    }
+
+    private async Task ExportToExcel()
+    {
+        try
+        {
+            var fileName = $"Transactions_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx";
+            var filePath = Path.Combine(FileSystem.AppDataDirectory, fileName);
+            
+            await TransactionService.ExportToExcelAsync(filePath);
+            
+            successMessage = $"Exported successfully to: {filePath}";
+            
+            // Auto-clear success message after 5 seconds
+            await Task.Delay(5000);
+            successMessage = "";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error exporting to Excel: {ex.Message}";
+        }
+    }
+
+    private async Task TruncateTransactions()
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", "⚠️ WARNING: Are you sure you want to delete ALL transactions? This action cannot be undone."))
+        {
+            try
+            {
+                await TransactionService.ClearAllTransactionsAsync();
+                successMessage = "All transactions have been truncated.";
+                await LoadTransactions();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Error truncating transactions: {ex.Message}";
+            }
+        }
+    }
+
+    private async Task SyncData()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", "Do you want to start the data synchronization with the remote server?"))
+        {
+            return;
+        }
+
+        isSyncing = true;
+        errorMessage = "";
+        successMessage = "";
+
+        try
+        {
+            var results = await SyncService.SyncAsync();
+            successMessage = $"Synchronization completed! Pushed: {results.pushed}, Pulled: {results.pulled}";
+            await LoadTransactions();
+
+            // Auto-clear success message after 7 seconds
+            await Task.Delay(7000);
+            successMessage = "";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Sync error: {ex.Message}";
+        }
+        finally
+        {
+            isSyncing = false;
+        }
+    }
+
+  }
+

@@ -1,0 +1,90 @@
+@page "/transaction/delete/{Id:int}"
+@using VincoMobileApp.Models
+@using VincoMobileApp.Services
+@inject TransactionService TransactionService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Delete Transaction</PageTitle>
+
+<div class="container mt-4">
+    <div class="card shadow border-danger">
+        <div class="card-header bg-danger text-white">
+            <h3 class="mb-0">⚠️ Delete Transaction</h3>
+        </div>
+        <div class="card-body text-center">
+            @if (transaction == null)
+            {
+                <p><em>Loading...</em></p>
+            }
+            else
+            {
+                <h4 class="text-danger mb-4">Are you sure you want to delete this transaction?</h4>
+                
+                <div class="transaction-details text-start mb-4 p-3 bg-light rounded">
+                    <p><strong>Date:</strong> @transaction.TransactionDate.ToString("dd/MM/yyyy")</p>
+                    <p><strong>Description:</strong> @transaction.Description</p>
+                    <p><strong>Particulars:</strong> @(transaction.Particulars ?? "-")</p>
+                    <p><strong>Amount:</strong> 
+                        @if (transaction.AmountDebit > 0)
+                        {
+                            <span class="text-danger">Debit: @transaction.AmountDebit?.ToString("N2")</span>
+                        }
+                        else
+                        {
+                            <span class="text-success">Credit: @transaction.AmountCredit?.ToString("N2")</span>
+                        }
+                    </p>
+                </div>
+
+                <div class="d-flex justify-content-center gap-3">
+                    <button class="btn btn-secondary px-4" @onclick="Cancel">
+                        <span class="bi bi-x-circle"></span> No, Cancel
+                    </button>
+                    <button class="btn btn-danger px-4" @onclick="Delete">
+                        <span class="bi bi-trash"></span> Yes, Delete
+                    </button>
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger mt-3">@errorMessage</div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Transaction? transaction;
+    private string errorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        transaction = await TransactionService.GetTransactionByIdAsync(Id);
+        if (transaction == null)
+        {
+            errorMessage = "Transaction not found.";
+        }
+    }
+
+    private async Task Delete()
+    {
+        try
+        {
+            await TransactionService.DeleteTransactionAsync(Id);
+            NavigationManager.NavigateTo("/");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error deleting transaction: {ex.Message}";
+        }
+    }
+
+    private void Cancel()
+    {
+        NavigationManager.NavigateTo("/");
+    }
+}

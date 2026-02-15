@@ -1,0 +1,111 @@
+@page "/credit/create"
+@using VincoMobileApp.Models
+@using VincoMobileApp.Services
+@inject TransactionService TransactionService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Create Credit Entry</PageTitle>
+
+<div class="container mt-4">
+    <div class="card shadow">
+        <div class="card-header bg-success text-white">
+            <h3 class="mb-0">➕ New Money Received</h3>
+        </div>
+        <div class="card-body">
+            <div class="form-group mb-3">
+                <label class="form-label">Date:</label>
+                <input type="date" class="form-control" @bind="transaction.TransactionDate" @bind:format="yyyy-MM-dd" />
+            </div>
+
+            <div class="form-group mb-3">
+                <label class="form-label">Source: *</label>
+                <select class="form-control" @bind="transaction.Description">
+                    <option value="">-- Select Category --</option>
+                  
+                        <option value="Bank">Bank</option>
+                        <option value="Client">Client</option>
+                        <option value="Personal">Personal</option>
+                        <option value="Superior">Superior</option>
+                    
+                </select>
+            </div>
+
+            <div class="form-group mb-3">
+                <label class="form-label">Purpose: *</label>
+                <input type="text" class="form-control" @bind="transaction.Particulars" placeholder="Additional details" />
+            </div>
+
+            <div class="form-group mb-3">
+                <label class="form-label">Name of Project: *</label>
+                <input type="text" class="form-control" @bind="transaction.Name_of_Project" placeholder="Enter project name" />
+            </div>
+
+            <div class="form-group mb-3">
+                <label class="form-label">Amount Credit: *</label>
+                <input type="number" step="0.01" class="form-control" @bind="transaction.AmountCredit" placeholder="0.00" />
+            </div>
+
+            <div class="d-flex justify-content-between mt-4">
+                <button class="btn btn-secondary" @onclick="Cancel">
+                    <span class="bi bi-x-circle"></span> Cancel
+                </button>
+                <button class="btn btn-success" @onclick="Save">
+                    <span class="bi bi-save"></span> Save Record
+                </button>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger mt-3">@errorMessage</div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private Transaction transaction = new Transaction { TransactionDate = DateTime.Now };
+    private string errorMessage = "";
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(transaction.Description))
+        {
+            errorMessage = "Description category is required.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(transaction.Particulars))
+        {
+            errorMessage = "Particulars are required.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(transaction.Name_of_Project))
+        {
+            errorMessage = "Project Name is required.";
+            return;
+        }
+
+        if (transaction.AmountCredit == null || transaction.AmountCredit <= 0)
+        {
+            errorMessage = "A valid credit amount (positive number) is required.";
+            return;
+        }
+
+        try
+        {
+            transaction.AmountDebit = null; // Ensure debit is null for credit entry
+            await TransactionService.AddTransactionAsync(transaction);
+            NavigationManager.NavigateTo("/");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error saving transaction: {ex.Message}";
+        }
+    }
+
+    private void Cancel()
+    {
+        NavigationManager.NavigateTo("/");
+    }
+}
